@@ -1,8 +1,27 @@
-﻿param([switch]$Brand,[string]$ExpectedBotName)
+﻿param([switch]$Brand,[string]$ExpectedBotName,[switch]$Remember,[string]$Model="mimo-v2.6:9b-q4_K_M")
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 $OutputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $env:PYTHONIOENCODING = 'utf-8'
+# Windows DPAPI encrypts the credential for the current Windows user and PC.
+function Save-TelegramConnection {
+    param([string]$Path,[string]$BotId,[string]$ChatId,[securestring]$Token)
+    if($env:OS -ne 'Windows_NT'){throw 'Encrypted persistence is supported only on Windows.'}
+    if($BotId -notmatch '^\d+$' -or $ChatId -notmatch '^\d+$'){throw 'Invalid bot or private chat ID.'}
+    $credential=[pscredential]::new("$BotId/$ChatId",$Token)
+    $credential | Export-Clixml -LiteralPath $Path
+}
+function Read-TelegramConnection {
+    param([string]$Path)
+    if($env:OS -ne 'Windows_NT'){throw 'Encrypted persistence is supported only on Windows.'}
+    try {
+        $credential=Import-Clixml -LiteralPath $Path
+        if($credential -isnot [pscredential] -or $credential.UserName -notmatch '^\d+/\d+$'){throw 'Invalid connection.'}
+        return $credential
+    } catch {throw 'Could not read the saved Windows connection. Run again with -Remember to reconnect.'}
+}
+$connectionDir=Join-Path $env:LOCALAPPDATA 'DeepSync-Morning-Digest'
+$connectionPath=Join-Path $connectionDir 'telegram.clixml'
 function Call-Telegram {
     param([string]$Method, [hashtable]$Body)
     $uri = "https://api.telegram.org/bot" + $env:TELEGRAM_BOT_TOKEN + "/" + $Method
@@ -45,8 +64,15 @@ function Set-BotAvatar {
     } finally { $body.Dispose() }
 }
 try {
-    Write-Host "Telegram test: open your new bot, press Start, and send a message."
-    $secure = Read-Host "Paste the bot token (hidden)" -AsSecureString
+    $saved=$null
+    if(-not $Remember -and (Test-Path -LiteralPath $connectionPath)){
+        $saved=Read-TelegramConnection -Path $connectionPath
+        $secure=$saved.Password
+        Write-Host 'Using saved encrypted Telegram connection.'
+    } else {
+        Write-Host "Telegram test: open your new bot, press Start, and send a message."
+        $secure = Read-Host "Paste the bot token (hidden)" -AsSecureString
+    }
     $env:TELEGRAM_BOT_TOKEN = [System.Net.NetworkCredential]::new("", $secure).Password.Trim()
     if ($env:TELEGRAM_BOT_TOKEN -notmatch '^\d+:[A-Za-z0-9_-]+$') { throw 'Invalid token format' }
     $bot=Call-Telegram -Method 'getMe'
@@ -61,13 +87,21 @@ try {
             Write-Host "Branding confirmed; profile photos: $($photos.total_count)" -ForegroundColor Green
         } catch { Write-Host "Branding incomplete: $($_.Exception.Message)" -ForegroundColor Yellow }
     }
-    $updates=Call-Telegram -Method 'getUpdates'
-    $ids=@($updates | Where-Object { $_.message -and $_.message.chat.type -eq 'private' } | ForEach-Object { [string]$_.message.chat.id } | Sort-Object -Unique)
-    if ($ids.Count -eq 0) { throw 'No private messages: send your bot a message and run this script again.' }
-    Write-Host "Private chat IDs: $($ids -join ', ')"
-    $chat=Read-Host "Enter your own chat ID from the list"
-    if($chat -notin $ids){throw 'Chat ID does not match the observed private-chat list.'}
-    python -B digest.py --ollama-model mimo-v2.6:9b-q4_K_M
+    if($saved){
+        $bound=$saved.UserName.Split('/')
+        if([string]$bot.id -ne $bound[0]){throw 'Saved bot identity does not match. Run again with -Remember.'}
+        $chat=$bound[1]
+        $recipient=Call-Telegram -Method 'getChat' -Body @{chat_id=$chat}
+        if($recipient.type -ne 'private' -or [string]$recipient.id -ne $chat){throw 'Saved recipient could not be verified.'}
+    } else {
+        $updates=Call-Telegram -Method 'getUpdates'
+        $ids=@($updates | Where-Object { $_.message -and $_.message.chat.type -eq 'private' } | ForEach-Object { [string]$_.message.chat.id } | Sort-Object -Unique)
+        if ($ids.Count -eq 0) { throw 'No private messages: send your bot a message and run this script again.' }
+        Write-Host "Private chat IDs: $($ids -join ', ')"
+        $chat=Read-Host "Enter your own chat ID from the list"
+        if($chat -notin $ids){throw 'Chat ID does not match the observed private-chat list.'}
+    }
+    python -B digest.py --ollama-model $Model
     if($LASTEXITCODE -ne 0){throw 'Digest generation failed.'}
     $message=[IO.File]::ReadAllText((Join-Path $PSScriptRoot 'outputs\digest.html'),[Text.Encoding]::UTF8).TrimEnd()
     if($message.Length -eq 0 -or $message.Length -gt 4096){throw 'Digest length is invalid.'}
@@ -76,6 +110,14 @@ try {
     $report=Get-Content -Raw -Encoding UTF8 (Join-Path $PSScriptRoot 'outputs\report.json') | ConvertFrom-Json
     @{ok=$true;message_id=$sent.message_id;ranking_mode=$report.ranking_mode;at_utc=[DateTime]::UtcNow.ToString('o')} | ConvertTo-Json | Set-Content -Encoding UTF8 (Join-Path $PSScriptRoot 'outputs\telegram-delivery.json')
     Write-Host "Confirmed Telegram delivery: message_id=$($sent.message_id), ranking_mode=$($report.ranking_mode). Verify the bot chat." -ForegroundColor Green
+    if($Remember){
+        try {
+            $null=New-Item -ItemType Directory -Path $connectionDir -Force
+            $normalized=ConvertTo-SecureString $env:TELEGRAM_BOT_TOKEN -AsPlainText -Force
+            Save-TelegramConnection -Path $connectionPath -BotId ([string]$bot.id) -ChatId $chat -Token $normalized
+            Write-Host 'Connection saved securely for this Windows user. Next launch needs no token.' -ForegroundColor Green
+        } catch { Write-Host 'Message delivered, but connection could not be saved.' -ForegroundColor Yellow }
+    }
 } catch {
     Write-Host $_.Exception.Message -ForegroundColor Red
 } finally {
