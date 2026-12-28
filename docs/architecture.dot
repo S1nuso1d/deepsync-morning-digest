@@ -1,0 +1,21 @@
+digraph MorningDigest {
+  graph [rankdir=TB, bgcolor="#f8fafc", pad=0.25, nodesep=0.30, ranksep=0.30, fontname="DejaVu Sans"];
+  node [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=11, color="#cbd5e1", fillcolor="#ffffff", margin="0.14,0.10"];
+  edge [fontname="DejaVu Sans", fontsize=9, arrowsize=0.7, color="#64748b"];
+  input [label="CSV\n12 SKU × 3 дня", fillcolor="#e0f2fe", color="#7dd3fc"];
+  checks [label="Валидация\nДубли, даты, числа"];
+  facts [label="Правила Python\nДРР · продажи · запас", fillcolor="#dbeafe", color="#93c5fd"];
+  model [label="Ollama (опционально)\nТолько порядок SKU", fillcolor="#f3e8ff", color="#c084fc"];
+  guard [label="Проверка порядка\nВсе SKU, уровни\nПри ошибке: правила"];
+  render [label="Сборка сводки\nФакты и действия"];
+  files [label="Локально\nJSON + TXT", fillcolor="#ecfdf5", color="#86efac"];
+  tg [label="Telegram Bot API\nТолько с --send", fillcolor="#e0f2fe", color="#7dd3fc"];
+  person [shape=box, label="Менеджер\nПроверяет и решает", fillcolor="#fef3c7", color="#fbbf24"];
+  input->checks->facts;
+  facts->model [label="если включён",style=dashed];
+  model->guard [style=dashed]; facts->guard [label="базовый порядок"];
+  guard->render;
+  render->files;
+  render->tg;
+  tg->person;
+}

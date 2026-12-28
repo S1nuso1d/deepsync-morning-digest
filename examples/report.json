@@ -1,0 +1,99 @@
+{
+  "date": "2026-12-27",
+  "total_skus": 12,
+  "total_revenue": 118980,
+  "total_orders": 147,
+  "total_ads": 8470,
+  "alerts": [
+    {
+      "sku": "TOWEL-03",
+      "severity": 0,
+      "signals": [
+        "stock"
+      ],
+      "orders": 10,
+      "baseline": 13,
+      "orders_delta_pct": -23.076923076923073,
+      "stock": 0,
+      "days_left": 0.0,
+      "revenue": 6200,
+      "ad_spend": 400,
+      "ad_share_pct": 6.451612903225806
+    },
+    {
+      "sku": "VASE-05",
+      "severity": 1,
+      "signals": [
+        "ad_no_sales",
+        "sales_drop"
+      ],
+      "orders": 0,
+      "baseline": 7,
+      "orders_delta_pct": -100.0,
+      "stock": 100,
+      "days_left": 21.428571428571427,
+      "revenue": 0,
+      "ad_spend": 500,
+      "ad_share_pct": null
+    },
+    {
+      "sku": "MUG-02",
+      "severity": 1,
+      "signals": [
+        "stock"
+      ],
+      "orders": 10,
+      "baseline": 10,
+      "orders_delta_pct": 0.0,
+      "stock": 25,
+      "days_left": 2.5,
+      "revenue": 4500,
+      "ad_spend": 420,
+      "ad_share_pct": 9.333333333333334
+    },
+    {
+      "sku": "BOX-04",
+      "severity": 2,
+      "signals": [
+        "sales_drop"
+      ],
+      "orders": 8,
+      "baseline": 20,
+      "orders_delta_pct": -60.0,
+      "stock": 500,
+      "days_left": 31.25,
+      "revenue": 7200,
+      "ad_spend": 450,
+      "ad_share_pct": 6.25
+    },
+    {
+      "sku": "CANDLE-06",
+      "severity": 2,
+      "signals": [
+        "ad_high"
+      ],
+      "orders": 12,
+      "baseline": 11,
+      "orders_delta_pct": 9.090909090909083,
+      "stock": 186,
+      "days_left": 16.41176470588235,
+      "revenue": 6000,
+      "ad_spend": 1500,
+      "ad_share_pct": 25.0
+    }
+  ],
+  "previous_day": {
+    "date": "2026-12-26",
+    "revenue": 138890,
+    "orders": 169,
+    "ads": 8180
+  },
+  "ranking_mode": "rules",
+  "ordered_skus": [
+    "TOWEL-03",
+    "VASE-05",
+    "MUG-02",
+    "BOX-04",
+    "CANDLE-06"
+  ]
+}
