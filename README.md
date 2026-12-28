@@ -134,4 +134,4 @@ python -m unittest discover -s tests -v
 
 После этого можно настроить пороги для разных категорий, взять более длинную историю продаж для сравнения по дням недели и добавить расписание. Оценивать результат я бы стал по времени, которое менеджер тратит на утренний разбор, и по доле предупреждений, по которым действительно приняты решения.
 
-[Сценарий скринкаста](docs/screencast.md) · [Telegram Bot API](https://core.telegram.org/bots/api) · [Ollama](https://docs.ollama.com/capabilities/structured-outputs)
+[Telegram Bot API](https://core.telegram.org/bots/api) · [Ollama](https://docs.ollama.com/capabilities/structured-outputs)
