@@ -57,7 +57,24 @@ def load_csv(path: Path) -> list[Row]:
         raise ValueError("CSV пуст")
     return rows
 
-def analyze(rows: list[Row]) -> dict:
+def load_product_names(path: Path) -> dict[str, str]:
+    names = {}
+    with Path(path).open(encoding="utf-8-sig", newline="") as file:
+        reader = csv.DictReader(file)
+        if tuple(reader.fieldnames or ()) != ("sku", "name"):
+            raise ValueError("Справочник: нужны столбцы sku, name")
+        for line, item in enumerate(reader, 2):
+            sku = (item.get("sku") or "").strip()
+            name = (item.get("name") or "").strip()
+            if (None in item or not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", sku)
+                    or not (1 <= len(name) <= 70) or not name.isprintable()
+                    or sku in names):
+                raise ValueError(f"Справочник: неверная запись или дубликат, строка {line}")
+            names[sku] = name
+    return names
+
+def analyze(rows: list[Row], names: dict[str, str] | None = None) -> dict:
+    names = names or {}
     days = sorted({r.date for r in rows})
     if len(days) not in (2,3) or days[-1]-days[0] != timedelta(days=len(days)-1):
         raise ValueError("нужны 2–3 последовательных завершённых дня")
@@ -92,6 +109,8 @@ def analyze(rows: list[Row]) -> dict:
                 "orders":latest.orders,"baseline":baseline,"orders_delta_pct":delta,
                 "stock":latest.stock,"days_left":cover,"revenue":latest.revenue,
                 "ad_spend":latest.ad_spend,"ad_share_pct":ad_share})
+            if sku in names:
+                alerts[-1]["name"] = names[sku]
     alerts.sort(key=lambda a:(a["severity"],-len(a["signals"]),-a["revenue"],a["sku"]))
     current = [r for r in rows if r.date==days[-1]]
     previous = [r for r in rows if r.date==days[-2]]
@@ -164,8 +183,8 @@ def render(report: dict, ordered: list[dict], *, html: bool = False) -> str:
     adr=amount(report["total_ads"]/revenue*100)+"%" if revenue else "нет выручки"
     counts=[sum(a["severity"]==i for a in ordered) for i in range(3)]
     lines=[
-        "☀️ "+bold("Morning Digest"),
-        italic(f"Утренняя сводка • {report['date']} · учебные данные"),
+        "☀️ "+bold("Утренняя сводка"),
+        italic(f"{report['date']} · учебные данные"),
         "",
         bold("📊 Итоги дня"),
         raw(f"Оборот: {money(revenue)}  ({trend(revenue,previous['revenue'])})"),
@@ -184,7 +203,8 @@ def render(report: dict, ordered: list[dict], *, html: bool = False) -> str:
         icon=("🔴","🟠","🟡")[a["severity"]]
         titles={"stock":"Нет товара" if a["stock"]==0 else "Риск дефицита",
                 "ad_no_sales":"Расход без выручки","ad_high":"Высокая ДРР","sales_drop":"Просадка заказов"}
-        lines.append(icon+" "+bold(f"{a['sku']} · {titles[a['signals'][0]]}"))
+        label = f"{a['name']} ({a['sku']})" if a.get("name") else a["sku"]
+        lines.append(icon+" "+bold(f"{label} · {titles[a['signals'][0]]}"))
         facts=[]; actions=[]
         for signal in a["signals"]:
             if signal=="stock":
@@ -230,11 +250,16 @@ def main() -> int:
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--csv",type=Path,default=ROOT/"data/sales.csv")
     parser.add_argument("--output",type=Path,default=ROOT/"outputs")
+    parser.add_argument("--products",type=Path,help="CSV-справочник sku,name; необязательно для своих данных")
     parser.add_argument("--ollama-model",help="опциональная локальная модель")
     parser.add_argument("--send",action="store_true",help="реально отправить в Telegram")
     args=parser.parse_args()
     try:
-        report=analyze(load_csv(args.csv))
+        catalog=args.products
+        if catalog is None and args.csv.resolve()==(ROOT/"data/sales.csv").resolve():
+            catalog=ROOT/"data/products.csv"
+        names=load_product_names(catalog) if catalog else {}
+        report=analyze(load_csv(args.csv),names)
         ordered,mode=rank(report["alerts"],args.ollama_model)
         report["ranking_mode"]=mode
         report["ordered_skus"]=[a["sku"] for a in ordered]

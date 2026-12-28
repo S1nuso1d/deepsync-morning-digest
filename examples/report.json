@@ -18,7 +18,8 @@
       "days_left": 0.0,
       "revenue": 6200,
       "ad_spend": 400,
-      "ad_share_pct": 6.451612903225806
+      "ad_share_pct": 6.451612903225806,
+      "name": "Полотенце"
     },
     {
       "sku": "VASE-05",
@@ -34,7 +35,8 @@
       "days_left": 21.428571428571427,
       "revenue": 0,
       "ad_spend": 500,
-      "ad_share_pct": null
+      "ad_share_pct": null,
+      "name": "Декоративная ваза"
     },
     {
       "sku": "MUG-02",
@@ -49,7 +51,8 @@
       "days_left": 2.5,
       "revenue": 4500,
       "ad_spend": 420,
-      "ad_share_pct": 9.333333333333334
+      "ad_share_pct": 9.333333333333334,
+      "name": "Кружка"
     },
     {
       "sku": "BOX-04",
@@ -64,7 +67,8 @@
       "days_left": 31.25,
       "revenue": 7200,
       "ad_spend": 450,
-      "ad_share_pct": 6.25
+      "ad_share_pct": 6.25,
+      "name": "Контейнер для хранения"
     },
     {
       "sku": "CANDLE-06",
@@ -79,7 +83,8 @@
       "days_left": 16.41176470588235,
       "revenue": 6000,
       "ad_spend": 1500,
-      "ad_share_pct": 25.0
+      "ad_share_pct": 25.0,
+      "name": "Ароматическая свеча"
     }
   ],
   "previous_day": {

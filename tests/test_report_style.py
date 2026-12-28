@@ -45,7 +45,7 @@ class VisualDigestTests(unittest.TestCase):
             p=subprocess.run([sys.executable,str(digest.ROOT/"digest.py"),"--output",d],capture_output=True,encoding="utf-8")
             self.assertEqual(p.returncode,0,p.stderr)
             html=(Path(d)/"digest.html").read_text(encoding="utf-8")
-            self.assertIn("<b>Morning Digest</b>",html)
+            self.assertIn("<b>Утренняя сводка</b>",html)
             self.assertNotIn("<b>",(Path(d)/"digest.txt").read_text(encoding="utf-8"))
 
     def test_no_sales_baseline_no_invented_delta(self):
