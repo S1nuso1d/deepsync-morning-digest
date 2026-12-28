@@ -18,6 +18,25 @@
 
 Нужны [Python 3.10+](https://www.python.org/downloads/) и Git. Устанавливать дополнительные Python-библиотеки не требуется. Выберите один из вариантов: без ИИ для самого быстрого запуска или с локальной моделью.
 
+### Подготовка проекта (один раз)
+
+Если вы скачиваете проект впервые:
+
+```powershell
+git clone https://github.com/S1nuso1d/deepsync-morning-digest.git
+cd deepsync-morning-digest
+```
+
+Если папка уже существует, не клонируйте репозиторий повторно. Перейдите в существующую папку проекта и обновите её:
+
+```powershell
+cd deepsync-morning-digest
+git status
+git pull --ff-only origin main
+```
+
+Если Git сообщает о конфликте или локальных изменениях, остановитесь и проверьте их: не удаляйте существующую папку. Все следующие команды выполняются в корне актуального проекта.
+
 Для обеих схем отправки в Telegram сначала создайте своего бота через [@BotFather](https://t.me/BotFather), откройте его, нажмите Start и отправьте любое сообщение. Для предпросмотра в консоли бот не нужен.
 
 ### Вариант 1. Без ИИ
@@ -25,8 +44,6 @@
 Ollama не требуется. Все показатели, сигналы и приоритеты рассчитываются по бизнес-правилам.
 
 ```powershell
-git clone https://github.com/S1nuso1d/deepsync-morning-digest.git
-cd deepsync-morning-digest
 python --version
 python digest.py
 python -m unittest discover -s tests -v
@@ -46,8 +63,6 @@ python -m unittest discover -s tests -v
 Установите [Ollama](https://ollama.com/download) и запустите её. Для MiMo 9B Q4 нужно около 6,6 ГБ места под веса модели и дополнительные ресурсы для запуска. Первое скачивание может занять время.
 
 ```powershell
-git clone https://github.com/S1nuso1d/deepsync-morning-digest.git
-cd deepsync-morning-digest
 python --version
 ollama --version
 ollama pull mimo-v2.6:9b-q4_K_M
@@ -57,7 +72,7 @@ python -m unittest discover -s tests -v
 .\connect-telegram.ps1 -Remember -Model mimo-v2.6:9b-q4_K_M
 ```
 
-Если проект уже клонирован, достаточно перейти в его папку. Если подключение было сохранено, при повторной отправке вводить токен не нужно:
+Если подключение было сохранено, при повторной отправке вводить токен не нужно:
 
 ```powershell
 .\connect-telegram.ps1 -Model mimo-v2.6:9b-q4_K_M
