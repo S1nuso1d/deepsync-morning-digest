@@ -1,4 +1,4 @@
-﻿param([switch]$Brand,[string]$ExpectedBotName,[switch]$Remember,[string]$Model="mimo-v2.6:9b-q4_K_M")
+﻿param([switch]$Brand,[string]$ExpectedBotName,[switch]$Remember,[switch]$Rules,[string]$Model="mimo-v2.6:9b-q4_K_M")
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 $OutputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
@@ -22,6 +22,12 @@ function Read-TelegramConnection {
 }
 $connectionDir=Join-Path $env:LOCALAPPDATA 'DeepSync-Morning-Digest'
 $connectionPath=Join-Path $connectionDir 'telegram.clixml'
+function Get-DigestArguments {
+    param([switch]$Rules,[string]$Model)
+    if($Rules){ return @('-B','digest.py') }
+    if([string]::IsNullOrWhiteSpace($Model)){throw 'Specify a model or use -Rules.'}
+    return @('-B','digest.py','--ollama-model',$Model)
+}
 function Call-Telegram {
     param([string]$Method, [hashtable]$Body)
     $uri = "https://api.telegram.org/bot" + $env:TELEGRAM_BOT_TOKEN + "/" + $Method
@@ -101,7 +107,8 @@ try {
         $chat=Read-Host "Enter your own chat ID from the list"
         if($chat -notin $ids){throw 'Chat ID does not match the observed private-chat list.'}
     }
-    python -B digest.py --ollama-model $Model
+    $digestArguments=@(Get-DigestArguments -Rules:$Rules -Model $Model)
+    python @digestArguments
     if($LASTEXITCODE -ne 0){throw 'Digest generation failed.'}
     $message=[IO.File]::ReadAllText((Join-Path $PSScriptRoot 'outputs\digest.html'),[Text.Encoding]::UTF8).TrimEnd()
     if($message.Length -eq 0 -or $message.Length -gt 4096){throw 'Digest length is invalid.'}
