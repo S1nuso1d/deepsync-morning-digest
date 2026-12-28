@@ -19,6 +19,13 @@
       "revenue": 6200,
       "ad_spend": 400,
       "ad_share_pct": 6.451612903225806,
+      "thresholds": {
+        "ad_share": 15,
+        "stock_days": 7,
+        "drop_percent": 30,
+        "min_orders": 5
+      },
+      "contribution": 2536,
       "name": "Полотенце"
     },
     {
@@ -26,7 +33,8 @@
       "severity": 1,
       "signals": [
         "ad_no_sales",
-        "sales_drop"
+        "sales_drop",
+        "negative_contribution"
       ],
       "orders": 0,
       "baseline": 7,
@@ -36,7 +44,38 @@
       "revenue": 0,
       "ad_spend": 500,
       "ad_share_pct": null,
+      "thresholds": {
+        "ad_share": 15,
+        "stock_days": 7,
+        "drop_percent": 30,
+        "min_orders": 5
+      },
+      "contribution": -500,
       "name": "Декоративная ваза"
+    },
+    {
+      "sku": "CANDLE-06",
+      "severity": 1,
+      "signals": [
+        "ad_high",
+        "negative_contribution"
+      ],
+      "orders": 12,
+      "baseline": 11,
+      "orders_delta_pct": 9.090909090909083,
+      "stock": 186,
+      "days_left": 16.41176470588235,
+      "revenue": 6000,
+      "ad_spend": 1500,
+      "ad_share_pct": 25.0,
+      "thresholds": {
+        "ad_share": 18.0,
+        "stock_days": 7.0,
+        "drop_percent": 30.0,
+        "min_orders": 5
+      },
+      "contribution": -520,
+      "name": "Ароматическая свеча"
     },
     {
       "sku": "MUG-02",
@@ -52,6 +91,13 @@
       "revenue": 4500,
       "ad_spend": 420,
       "ad_share_pct": 9.333333333333334,
+      "thresholds": {
+        "ad_share": 15.0,
+        "stock_days": 5.0,
+        "drop_percent": 30.0,
+        "min_orders": 5
+      },
+      "contribution": 1615,
       "name": "Кружка"
     },
     {
@@ -68,37 +114,106 @@
       "revenue": 7200,
       "ad_spend": 450,
       "ad_share_pct": 6.25,
+      "thresholds": {
+        "ad_share": 15,
+        "stock_days": 7,
+        "drop_percent": 30,
+        "min_orders": 5
+      },
+      "contribution": 3086,
       "name": "Контейнер для хранения"
-    },
-    {
-      "sku": "CANDLE-06",
-      "severity": 2,
-      "signals": [
-        "ad_high"
-      ],
-      "orders": 12,
-      "baseline": 11,
-      "orders_delta_pct": 9.090909090909083,
-      "stock": 186,
-      "days_left": 16.41176470588235,
-      "revenue": 6000,
-      "ad_spend": 1500,
-      "ad_share_pct": 25.0,
-      "name": "Ароматическая свеча"
     }
   ],
+  "economics_covered": 12,
+  "total_contribution": 47664,
+  "contribution_by_sku": {
+    "LAMP-01": 17199,
+    "MUG-02": 1615,
+    "TOWEL-03": 2536,
+    "BOX-04": 3086,
+    "VASE-05": -500,
+    "CANDLE-06": -520,
+    "BASKET-07": 3386,
+    "MAT-08": 5948,
+    "PLATE-09": 7300,
+    "CLOCK-10": 4210,
+    "SOAP-11": 3344,
+    "HOOK-12": 60
+  },
   "previous_day": {
     "date": "2026-12-26",
     "revenue": 138890,
     "orders": 169,
     "ads": 8180
   },
+  "data_quality": {
+    "as_of": "2026-12-28",
+    "age_days": 1,
+    "stale": false,
+    "missing_skus": []
+  },
+  "history": {
+    "available": true,
+    "new": [
+      {
+        "sku": "BOX-04",
+        "signal": "sales_drop",
+        "name": "Контейнер для хранения"
+      },
+      {
+        "sku": "CANDLE-06",
+        "signal": "ad_high",
+        "name": "Ароматическая свеча"
+      },
+      {
+        "sku": "CANDLE-06",
+        "signal": "negative_contribution",
+        "name": "Ароматическая свеча"
+      },
+      {
+        "sku": "VASE-05",
+        "signal": "ad_no_sales",
+        "name": "Декоративная ваза"
+      },
+      {
+        "sku": "VASE-05",
+        "signal": "negative_contribution",
+        "name": "Декоративная ваза"
+      },
+      {
+        "sku": "VASE-05",
+        "signal": "sales_drop",
+        "name": "Декоративная ваза"
+      }
+    ],
+    "ongoing": [
+      {
+        "sku": "MUG-02",
+        "signal": "stock",
+        "name": "Кружка"
+      },
+      {
+        "sku": "TOWEL-03",
+        "signal": "stock",
+        "name": "Полотенце"
+      }
+    ],
+    "cleared": [
+      {
+        "sku": "LAMP-01",
+        "signal": "ad_high",
+        "name": "Настольная лампа"
+      }
+    ],
+    "previous_date": "2026-12-26",
+    "not_comparable": []
+  },
   "ranking_mode": "rules",
   "ordered_skus": [
     "TOWEL-03",
     "VASE-05",
+    "CANDLE-06",
     "MUG-02",
-    "BOX-04",
-    "CANDLE-06"
+    "BOX-04"
   ]
 }

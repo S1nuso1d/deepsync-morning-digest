@@ -1,0 +1,4 @@
+sku,ad_share_limit,stock_days_limit,drop_percent,min_base_orders
+LAMP-01,6,8,30,5
+MUG-02,15,5,30,5
+CANDLE-06,18,7,30,5

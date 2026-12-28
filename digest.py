@@ -9,10 +9,11 @@ import os
 import re
 import sys
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, asdict
 from datetime import date, timedelta
 from pathlib import Path
 from statistics import mean
+import business
 
 ROOT = Path(__file__).resolve().parent
 HEADERS = ("date","sku","orders","revenue","ad_spend","stock")
@@ -73,8 +74,11 @@ def load_product_names(path: Path) -> dict[str, str]:
             names[sku] = name
     return names
 
-def analyze(rows: list[Row], names: dict[str, str] | None = None) -> dict:
+def analyze(rows: list[Row], names: dict[str, str] | None = None, *, thresholds=None, economics=None) -> dict:
     names = names or {}
+    thresholds = thresholds or {}
+    economics = economics or {}
+    contributions = {}
     days = sorted({r.date for r in rows})
     if len(days) not in (2,3) or days[-1]-days[0] != timedelta(days=len(days)-1):
         raise ValueError("нужны 2–3 последовательных завершённых дня")
@@ -87,6 +91,10 @@ def analyze(rows: list[Row], names: dict[str, str] | None = None) -> dict:
         if [r.date for r in records] != days:
             raise ValueError(f"{sku}: неполные данные по датам")
         latest = records[-1]
+        limit = thresholds.get(sku, business.Thresholds())
+        costs = economics.get((latest.date, sku))
+        contribution = costs.contribution(latest.revenue,latest.ad_spend) if costs is not None else None
+        contributions[sku] = contribution
         baseline = mean(r.orders for r in records[:-1])
         rate = mean(r.orders for r in records)
         delta = (latest.orders / baseline - 1)*100 if baseline else None
@@ -94,31 +102,58 @@ def analyze(rows: list[Row], names: dict[str, str] | None = None) -> dict:
         ad_share = latest.ad_spend/latest.revenue*100 if latest.revenue else None
         signals = []
         severity = 2
-        if cover is not None and cover < STOCK_LIMIT:
+        if cover is not None and cover < limit.stock_days:
             signals.append("stock")
             severity = 0 if latest.stock == 0 else 1
         if latest.ad_spend>0 and latest.revenue==0:
             signals.append("ad_no_sales")
             severity = min(severity,1)
-        elif ad_share is not None and ad_share>AD_LIMIT:
+        elif ad_share is not None and ad_share>limit.ad_share:
             signals.append("ad_high")
-        if baseline>=MIN_BASE_ORDERS and delta is not None and delta<=DROP_LIMIT:
+        if baseline>=limit.min_orders and delta is not None and delta<=-limit.drop_percent:
             signals.append("sales_drop")
+        if contribution is not None and contribution < 0:
+            signals.append("negative_contribution")
+            severity = min(severity, 1)
         if signals:
             alerts.append({"sku":sku,"severity":severity,"signals":signals,
                 "orders":latest.orders,"baseline":baseline,"orders_delta_pct":delta,
                 "stock":latest.stock,"days_left":cover,"revenue":latest.revenue,
-                "ad_spend":latest.ad_spend,"ad_share_pct":ad_share})
+                "ad_spend":latest.ad_spend,"ad_share_pct":ad_share,"thresholds":asdict(limit),
+                "contribution":contribution})
             if sku in names:
                 alerts[-1]["name"] = names[sku]
     alerts.sort(key=lambda a:(a["severity"],-len(a["signals"]),-a["revenue"],a["sku"]))
     current = [r for r in rows if r.date==days[-1]]
+    covered = sum(v is not None for v in contributions.values())
+    total_contribution = sum(v for v in contributions.values() if v is not None) if covered == len(by_sku) else None
     previous = [r for r in rows if r.date==days[-2]]
     return {"date":days[-1].isoformat(),"total_skus":len(by_sku),
             "total_revenue":sum(r.revenue for r in current),"total_orders":sum(r.orders for r in current),
             "total_ads":sum(r.ad_spend for r in current),"alerts":alerts,
+            "economics_covered":covered,"total_contribution":total_contribution,"contribution_by_sku":contributions,
             "previous_day":{"date":days[-2].isoformat(),"revenue":sum(r.revenue for r in previous),
                             "orders":sum(r.orders for r in previous),"ads":sum(r.ad_spend for r in previous)}}
+
+def history(rows: list[Row], names: dict[str, str] | None = None, *, thresholds=None, economics=None) -> dict:
+    days=sorted({r.date for r in rows})
+    if len(days)<3:
+        return {"available":False,"new":[],"ongoing":[],"cleared":[],"not_comparable":[]}
+    current=analyze(rows,names,thresholds=thresholds,economics=economics)
+    previous=analyze([r for r in rows if r.date<days[-1]],names,thresholds=thresholds,economics=economics)
+    def pairs(report):
+        return {(a["sku"],sig) for a in report["alerts"] for sig in a["signals"]}
+    now,before=pairs(current),pairs(previous)
+    # A missing expense record is not proof that a negative margin disappeared.
+    unknown={(sku,signal) for sku,signal in now|before if signal=="negative_contribution"
+             and (current["contribution_by_sku"].get(sku) is None
+                  or previous["contribution_by_sku"].get(sku) is None)}
+    now-=unknown
+    before-=unknown
+    def rows_for(items):
+        return [{"sku":sku,"signal":sig,**({"name":names[sku]} if names and sku in names else {})} for sku,sig in sorted(items)]
+    return {"available":True,"new":rows_for(now-before),"ongoing":rows_for(now&before),"cleared":rows_for(before-now),
+            "previous_date":previous["date"],"not_comparable":rows_for(unknown)}
 
 def post_json(url: str, payload: dict, timeout: int) -> dict:
     req = urllib.request.Request(url, data=json.dumps(payload,ensure_ascii=False).encode(),headers={"Content-Type":"application/json"})
@@ -182,6 +217,9 @@ def render(report: dict, ordered: list[dict], *, html: bool = False) -> str:
     revenue=report["total_revenue"]
     adr=amount(report["total_ads"]/revenue*100)+"%" if revenue else "нет выручки"
     counts=[sum(a["severity"]==i for a in ordered) for i in range(3)]
+    quality=report.get("data_quality",{})
+    hist=report.get("history",{})
+    economic=report.get("total_contribution")
     lines=[
         "☀️ "+bold("Утренняя сводка"),
         italic(f"{report['date']} · учебные данные"),
@@ -191,31 +229,58 @@ def render(report: dict, ordered: list[dict], *, html: bool = False) -> str:
         raw(f"Заказы: {report['total_orders']}  ({trend(report['total_orders'],previous['orders'])})"),
         raw(f"Реклама: {money(report['total_ads'])}  ({trend(report['total_ads'],previous['ads'])})"),
         raw(f"ДРР магазина: {adr}"),
+        raw(f"Маржинальный результат: {money(economic)}" if economic is not None else f"Маржинальный результат: нет полных затрат ({report.get('economics_covered',0)}/{report['total_skus']})"),
         italic(f"Изменения к {previous['date']}"),
         "",
         bold(f"⚡ Внимания требуют {len(ordered)} из {report['total_skus']} товаров"),
         raw(f"🔴 {counts[0]} критично  ·  🟠 {counts[1]} срочно  ·  🟡 {counts[2]} проверить"),
         "",
     ]
+    if quality.get("stale") or quality.get("missing_skus"):
+        pos=2
+        if quality.get("stale"):
+            lines.insert(pos,raw(f"⚠️ Таблица устарела: {quality['age_days']} дн. от даты запуска."));pos+=1
+        if quality.get("missing_skus"):
+            lines.insert(pos,raw(f"⚠️ Нет товаров справочника: {len(quality['missing_skus'])}."))
+    if hist.get("available"):
+        lines.extend([bold("🔄 Изменения сигналов"),raw(f"Новые: {len(hist['new'])} · сохраняются: {len(hist['ongoing'])} · больше не срабатывают: {len(hist['cleared'])}"),""])
+        if hist.get("not_comparable"):
+            lines.append(raw(f"Не сравнить из-за отсутствующих затрат: {len(hist['not_comparable'])}."))
+            lines.append("")
+        if hist["cleared"]:
+            descriptions={"stock":"запас", "ad_high":"ДРР", "ad_no_sales":"реклама без выручки", "sales_drop":"просадка", "negative_contribution":"отрицательный результат"}
+            cleared=[(f"{item['name']} ({item['sku']})" if item.get("name") else item["sku"])+": "+descriptions[item["signal"]] for item in hist["cleared"]]
+            lines.append(raw("Сигналы больше не срабатывают: "+"; ".join(cleared[:3])+ (f"; ещё {len(cleared)-3}" if len(cleared)>3 else "")+"."))
+            lines.append("")
+    elif hist:
+        lines.extend([italic("Для сравнения сигналов нужно 3 завершённых дня."),""])
     if not ordered:
         lines.append("🟢 По заданным порогам проблем нет.")
     for i,a in enumerate(ordered[:5],1):
         icon=("🔴","🟠","🟡")[a["severity"]]
         titles={"stock":"Нет товара" if a["stock"]==0 else "Риск дефицита",
-                "ad_no_sales":"Расход без выручки","ad_high":"Высокая ДРР","sales_drop":"Просадка заказов"}
+                "ad_no_sales":"Расход без выручки","ad_high":"Высокая ДРР","sales_drop":"Просадка заказов",
+                "negative_contribution":"Отрицательный маржинальный результат"}
         label = f"{a['name']} ({a['sku']})" if a.get("name") else a["sku"]
         lines.append(icon+" "+bold(f"{label} · {titles[a['signals'][0]]}"))
         facts=[]; actions=[]
+        limits=a.get("thresholds",{})
+        if hist.get("available"):
+            new=sum(x["sku"]==a["sku"] for x in hist["new"]); ongoing=sum(x["sku"]==a["sku"] for x in hist["ongoing"])
+            lines.append(italic(f"Новые: {new}, сохраняются: {ongoing}"))
         for signal in a["signals"]:
             if signal=="stock":
-                facts.append(f"Остаток: {a['stock']} шт. · запас ≈ {amount(a['days_left'])} дн.")
+                facts.append(f"Остаток: {a['stock']} шт. · запас ≈ {amount(a['days_left'])} дн. (порог {amount(limits.get('stock_days',STOCK_LIMIT),0)} дн.)")
                 actions.append("Проверить склад и срок поставки")
             elif signal=="ad_no_sales":
                 facts.append(f"Реклама: {money(a['ad_spend'])} · выручка: 0 ₽")
                 actions.append("Проверить кампанию; решить вопрос о паузе")
             elif signal=="ad_high":
-                facts.append(f"ДРР: {amount(a['ad_share_pct'])}% (порог {AD_LIMIT}%)")
+                facts.append(f"ДРР: {amount(a['ad_share_pct'])}% (порог {amount(limits.get('ad_share',AD_LIMIT))}%)")
                 actions.append("Проверить маржу, комиссии и ставки")
+            elif signal=="negative_contribution":
+                facts.append(f"Маржинальный результат: {money(a['contribution'])}")
+                actions.append("Проверить цену и переменные расходы")
             else:
                 facts.append(f"Заказы: {a['orders']} при среднем {amount(a['baseline'])} ({trend(a['orders'],a['baseline'])})")
                 actions.append("Проверить наличие, цену и трафик")
@@ -224,7 +289,7 @@ def render(report: dict, ordered: list[dict], *, html: bool = False) -> str:
         lines.append("")
     if len(ordered)>5:
         lines.append(raw(f"Ещё {len(ordered)-5} SKU в полном JSON-отчёте."))
-    lines.append(italic("ДРР — доля расходов на рекламу, не прибыль."))
+    lines.append(italic("ДРР — доля расходов на рекламу, не прибыль. Маржинальный результат — до налогов и постоянных затрат."))
     return "\n".join(lines)
 
 def send_telegram(token: str, chat_id: str, text: str, *, html: bool = False) -> int:
@@ -251,6 +316,9 @@ def main() -> int:
     parser.add_argument("--csv",type=Path,default=ROOT/"data/sales.csv")
     parser.add_argument("--output",type=Path,default=ROOT/"outputs")
     parser.add_argument("--products",type=Path,help="CSV-справочник sku,name; необязательно для своих данных")
+    parser.add_argument("--thresholds",type=Path,help="Пороги по SKU")
+    parser.add_argument("--economics",type=Path,help="Переменные расходы за день по SKU")
+    parser.add_argument("--as-of",type=date.fromisoformat,default=date.today(),help="Дата запуска для проверки свежести")
     parser.add_argument("--ollama-model",help="опциональная локальная модель")
     parser.add_argument("--send",action="store_true",help="реально отправить в Telegram")
     args=parser.parse_args()
@@ -259,7 +327,15 @@ def main() -> int:
         if catalog is None and args.csv.resolve()==(ROOT/"data/sales.csv").resolve():
             catalog=ROOT/"data/products.csv"
         names=load_product_names(catalog) if catalog else {}
-        report=analyze(load_csv(args.csv),names)
+        demo=args.csv.resolve()==(ROOT/"data/sales.csv").resolve()
+        thresholds_path=args.thresholds or (ROOT/"data/thresholds.csv" if demo else None)
+        economics_path=args.economics or (ROOT/"data/economics.csv" if demo else None)
+        thresholds=business.load_thresholds(thresholds_path) if thresholds_path else {}
+        economics=business.load_economics(economics_path) if economics_path else {}
+        rows=load_csv(args.csv)
+        report=analyze(rows,names,thresholds=thresholds,economics=economics)
+        report["data_quality"]=business.data_quality(rows,as_of=args.as_of,expected_skus=names)
+        report["history"]=history(rows,names,thresholds=thresholds,economics=economics)
         ordered,mode=rank(report["alerts"],args.ollama_model)
         report["ranking_mode"]=mode
         report["ordered_skus"]=[a["sku"] for a in ordered]
